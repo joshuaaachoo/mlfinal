@@ -1,0 +1,8 @@
+{
+  "venvPath": "/opt/miniconda3/envs",
+  "venv": "experimentlab",
+  "pythonVersion": "3.12",
+  "extraPaths": [
+    "/opt/miniconda3/envs/experimentlab/lib/python3.12/site-packages"
+  ]
+}

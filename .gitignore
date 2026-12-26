@@ -1,0 +1,9 @@
+.DS_Store
+__pycache__/
+*.pyc
+.vscode/
+dev/_final_preview/
+dev/ML_Competition_2026.pdf
+*.aux
+*.log
+*.out

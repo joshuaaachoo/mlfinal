@@ -1,0 +1,139 @@
+\documentclass[11pt]{article}
+
+\usepackage{array}
+\usepackage{float}
+\usepackage{caption}
+\usepackage[margin=0.7in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{mathtools}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[colorlinks=true,linkcolor=blue,urlcolor=magenta]{hyperref}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{3em}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  columns=fullflexible,
+  keepspaces=true,
+}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE CSCI-SHU 360: Machine Learning -- Final}\\[6pt]
+  {\large Due: December 9, 2026}\\[4pt]
+  {\large \textbf{Name:} Joshua Sze \qquad \textbf{NetID:} js14064
+  \qquad \textbf{Kaggle Username:} joshuaachoo}\\[2pt]
+  {\large Competition link:
+  \href{https://www.kaggle.com/t/b8b24e05565b4454a0e75875d9f9f258}{here}}\\[2pt]
+  {\large \textbf{Final Kaggle submission ID:}
+  \texttt{[PASTE AFTER FINAL UPLOAD]}}
+\end{center}
+
+\section{How to run (inference only)}
+Staff can reproduce predictions without editing code.
+
+Working directory: extracted ZIP root (contains \texttt{predict.py}, \texttt{data/}, \texttt{artifacts/}).
+
+\begin{lstlisting}
+python predict.py --data-dir data --model-dir artifacts \
+  --test-file test.csv --output submission_reproduced.csv
+\end{lstlisting}
+
+Full 2000-row local check:
+\begin{lstlisting}
+python predict.py --data-dir data --model-dir artifacts \
+  --output submission.csv
+\end{lstlisting}
+
+\textbf{Output file:} \texttt{submission.csv} (UTF-8; columns \texttt{id,prediction}; integers 0/1).
+
+\textbf{Package versions:}
+\begin{lstlisting}
+Python          3.11.18
+numpy           1.26.4
+pandas          2.2.3
+scikit-learn    1.5.2
+joblib          1.4.2
+\end{lstlisting}
+
+\textbf{Score-to-label:} fixed \texttt{top(0.25)}, stored as \texttt{top\_q} in \texttt{artifacts/model.joblib}.
+Rank stocks by predicted $P(\mathrm{up})$; set the top $\mathrm{int}(\mathrm{round}(0.25 \times N))$ to 1
+(ties broken by stock code); rest 0. For $N=500$, that is the top 125.
+This rule is frozen and is not re-tuned at inference.
+
+\textbf{Inference randomness:} RF \texttt{random\_state=0}, \texttt{n\_jobs=1}. No stochastic sampling at predict time.
+
+\section{Files, sizes, and method}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|c|c|>{\centering\arraybackslash}p{0.52\linewidth}|}
+\hline
+Path & Size & Purpose \\ \hline
+\texttt{artifacts/model.joblib} & 0.90\,MiB & Frozen per-date RF models, selected feature lists, fill medians, and \texttt{top\_q} (\texttt{joblib} \texttt{compress=0}). Artifacts total $\le 20$\,MiB. \\ \hline
+\texttt{data/} & 9.65\,MiB & Frozen inference inputs: \texttt{prices.csv}, \texttt{stock\_universe.csv}, \texttt{valid.csv}, \texttt{test.csv}. Limit $10$\,MiB. \\ \hline
+\texttt{predict.py} & $\sim$12\,KB & Inference entrypoint: reconstructs features from frozen \texttt{data/}, loads \texttt{model.joblib}, writes CSV. No retrain / no download. \\ \hline
+\texttt{submission.csv} & $\sim$46\,KB & Final 2000-row Kaggle file (Nov 12--13 + Dec 10--11); byte-identical to the designated Kaggle submission. \\ \hline
+\end{tabular}
+\end{table}
+
+Our model is a binary up/down classifier with one frozen pipeline per target date
+(Nov 12, Nov 13, Dec 10, Dec 11). For each date, L1 logistic regression selects 5--12 features;
+a random forest then outputs $P(\mathrm{up})$ per stock. We label the top $25\%$ by
+$P(\mathrm{up})$ as 1 and the rest as 0 (\texttt{top(0.25)}).
+Training window: 300 trading days. RF:
+\texttt{max\_depth=3}, \texttt{min\_samples\_leaf=100}, \texttt{n\_estimators=150},
+\texttt{max\_samples=0.3}, \texttt{random\_state=0}.
+Valid origin 2026-11-11; test origin 2026-12-09.
+
+\textbf{Features (from unadjusted OHLCV).}
+Stock: returns (1/2/5/10/20d), overnight gap, return signs, rolling vol (10/20d),
+volume ratio/shock (and signed shock), Amihud illiquidity, MA distances, range, close location,
+max/min returns.
+Market: cross-section means of returns, frac-up / frac-up change, return vol, overnight, vol-shock;
+relative returns; halt flags / days-since-trade / market halt fraction.
+Intuition: momentum/breadth raise baseline $P(\mathrm{up})$; high vol and wide ranges weaken
+directional confidence; volume shocks matter mainly when signed by returns; halts mark unreliable names.
+Because the final model is an RF, effects are nonlinear splits (not fixed signed weights); L1 only
+chooses which 5--12 signals enter each date's model.
+
+\textbf{Why top(0.25).}
+RF probabilities were weak/compressed, so a global threshold collapsed predictions.
+Cross-sectional \texttt{top(q)} was more stable for Macro-F1. We swept $q$ on multiple origins.
+Lower $q$ helped on down-biased days; higher $q$ helped on broad-up days but hurt class balance.
+$q{=}0.25$ was a compromise: enough predicted ups for both classes without assuming a majority-up private set.
+
+\textbf{Validation.} Public LB = Nov 12--13 only (train $\le$ Nov 11). Course grade uses private Dec 10--11.
+Model/rule choices prioritized multi-origin stability over chasing a single valid day.
+
+\section{Data sources, cutoff, and disclosure}
+\textbf{Source:} Yahoo Finance via \texttt{yfinance}
+(\texttt{interval="1d"}, \texttt{auto\_adjust=False}).
+Shanghai codes mapped \texttt{.SH}$\to$\texttt{.SS}; Shenzhen kept \texttt{.SZ}.
+Client: \url{https://github.com/ranaroussi/yfinance};
+quotes: \url{https://finance.yahoo.com/}.
+
+\textbf{Fields / units:} \texttt{date}, \texttt{code}, \texttt{open}, \texttt{high}, \texttt{low},
+\texttt{close}, \texttt{volume} (RMB prices; share volume). Unadjusted closes for labels and features.
+
+\textbf{Snapshot / cutoff:} Submitted \texttt{data/prices.csv} covers
+\textbf{2025-05-20 through 2026-12-09}.
+Retrieved on \textbf{2026-12-09 after 15:00 CST}
+(\texttt{yfinance} \texttt{end="2026-12-10"} is exclusive).
+Bars describe information available by the information cutoff.
+No Dec 10+ prices are used. Dec 11 is predicted from Dec 9 features with horizon $h{=}2$.
+
+\textbf{Reuse / GenAI:} Feature and training code written for this course; models use scikit-learn
+RandomForest / LogisticRegression. Generative AI (Cursor) assisted coding, debugging, and report drafting.
+GenAI was \textbf{not} used to produce final stock labels; labels come only from the frozen RF +
+\texttt{top(0.25)} rule in \texttt{artifacts/model.joblib}.
+
+\end{document}
