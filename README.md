@@ -32,6 +32,3 @@ python predict.py --data-dir data --model-dir artifacts --test-file test.csv --o
 5. Choose the model and rule with walk-forward backtests, then freeze the four date-specific models.
 
 Training lives in `dev/train_predict.py`. Backtest experiments live in `dev/randomforest/`.
-# mlfinal
-# mlfinal
-# mlfinal
